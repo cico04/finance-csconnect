@@ -1,42 +1,52 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Account } from '@/types/finance';
-
-const STORAGE_KEY = 'finance_accounts';
-
-const defaultAccounts: Account[] = [
-  { id: 'acc-1', name: 'Carteira', type: 'carteira', balance: 0, createdAt: new Date().toISOString() },
-  { id: 'acc-2', name: 'Conta Bancária', type: 'conta_bancaria', balance: 0, createdAt: new Date().toISOString() },
-  { id: 'acc-3', name: 'Cartão de Crédito', type: 'cartao_credito', balance: 0, createdAt: new Date().toISOString() },
-  { id: 'acc-4', name: 'Caixa da Empresa', type: 'caixa', balance: 0, createdAt: new Date().toISOString() },
-];
+import { supabase } from '@/integrations/supabase/client';
+import { useAuth } from '@/contexts/AuthContext';
 
 export function useAccounts() {
-  const [accounts, setAccounts] = useState<Account[]>(() => {
-    const stored = localStorage.getItem(STORAGE_KEY);
-    return stored ? JSON.parse(stored) : defaultAccounts;
-  });
+  const { user } = useAuth();
+  const [accounts, setAccounts] = useState<Account[]>([]);
 
-  useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(accounts));
-  }, [accounts]);
+  const fetchAccounts = useCallback(async () => {
+    if (!user) return;
+    const { data } = await supabase
+      .from('accounts')
+      .select('*')
+      .eq('user_id', user.id)
+      .order('name');
 
-  const addAccount = (name: string, type: Account['type']) => {
-    setAccounts(prev => [...prev, {
-      id: crypto.randomUUID(),
-      name,
-      type,
-      balance: 0,
-      createdAt: new Date().toISOString(),
-    }]);
-  };
+    if (data) {
+      setAccounts(data.map(a => ({
+        id: a.id,
+        name: a.name,
+        type: a.type as Account['type'],
+        balance: Number(a.balance),
+        createdAt: a.created_at,
+      })));
+    }
+  }, [user]);
 
-  const updateAccount = (id: string, data: Partial<Account>) => {
-    setAccounts(prev => prev.map(a => a.id === id ? { ...a, ...data } : a));
-  };
+  useEffect(() => { fetchAccounts(); }, [fetchAccounts]);
 
-  const deleteAccount = (id: string) => {
-    setAccounts(prev => prev.filter(a => a.id !== id));
-  };
+  const addAccount = useCallback(async (name: string, type: Account['type']) => {
+    if (!user) return;
+    await supabase.from('accounts').insert({ user_id: user.id, name, type });
+    await fetchAccounts();
+  }, [user, fetchAccounts]);
+
+  const updateAccount = useCallback(async (id: string, data: Partial<Account>) => {
+    const updateData: any = {};
+    if (data.name) updateData.name = data.name;
+    if (data.type) updateData.type = data.type;
+    if (data.balance !== undefined) updateData.balance = data.balance;
+    await supabase.from('accounts').update(updateData).eq('id', id);
+    await fetchAccounts();
+  }, [fetchAccounts]);
+
+  const deleteAccount = useCallback(async (id: string) => {
+    await supabase.from('accounts').delete().eq('id', id);
+    await fetchAccounts();
+  }, [fetchAccounts]);
 
   return { accounts, addAccount, updateAccount, deleteAccount };
 }

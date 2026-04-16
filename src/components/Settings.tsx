@@ -5,9 +5,10 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import {
-  User, Palette, DollarSign, Calendar, EyeOff, Bell, Shield, Download, Info, Lock,
+  User, Palette, DollarSign, Calendar, EyeOff, Bell, Shield, Download, Info, Lock, KeyRound, LogOut,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { useAuth } from '@/contexts/AuthContext';
 
 interface SettingsProps {
   settings: AppSettings;
@@ -18,6 +19,7 @@ interface SettingsProps {
 export default function Settings({ settings, onUpdate, transactions }: SettingsProps) {
   const [pin, setPin] = useState('');
   const [showPin, setShowPin] = useState(false);
+  const { signOut, resetPassword, user } = useAuth();
 
   const handleExportCSV = () => {
     const headers = 'Tipo,Descrição,Valor,Vencimento,Status,Categoria\n';
@@ -36,8 +38,7 @@ export default function Settings({ settings, onUpdate, transactions }: SettingsP
   };
 
   const handleExportJSON = () => {
-    const data = localStorage.getItem('finance_transactions') || '[]';
-    const blob = new Blob([data], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify(transactions.filter(t => t.status !== 'excluido'), null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -58,6 +59,20 @@ export default function Settings({ settings, onUpdate, transactions }: SettingsP
     }
   };
 
+  const handleChangePassword = async () => {
+    if (!user?.email) return;
+    const { error } = await resetPassword(user.email);
+    if (error) {
+      toast.error(error);
+    } else {
+      toast.success('Link para trocar a senha enviado para seu e-mail!');
+    }
+  };
+
+  const handleSignOut = async () => {
+    await signOut();
+  };
+
   return (
     <div className="space-y-4 pb-24">
       {/* Dados da conta */}
@@ -75,6 +90,26 @@ export default function Settings({ settings, onUpdate, transactions }: SettingsP
               className="mt-1 bg-background border-none"
             />
           </div>
+          <div>
+            <label className="text-xs text-muted-foreground">E-mail</label>
+            <Input value={user?.email || ''} disabled className="mt-1 bg-muted border-none" />
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Alterar senha */}
+      <Card className="border-none shadow-sm">
+        <CardContent className="p-4 space-y-3">
+          <div className="flex items-center gap-2 mb-2">
+            <KeyRound className="w-4 h-4 text-primary" />
+            <h3 className="text-sm font-semibold">Alterar Senha</h3>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Enviaremos um link de verificação para seu e-mail para alterar a senha.
+          </p>
+          <Button variant="outline" className="w-full" onClick={handleChangePassword}>
+            Enviar link de alteração
+          </Button>
         </CardContent>
       </Card>
 
@@ -221,12 +256,18 @@ export default function Settings({ settings, onUpdate, transactions }: SettingsP
             <Info className="w-4 h-4 text-primary" />
             <h3 className="text-sm font-semibold">Sobre</h3>
           </div>
-          <p className="text-xs text-muted-foreground">
-            CS Connect - Gestão Financeira v1.0
-          </p>
-          <p className="text-xs text-muted-foreground mt-1">
-            Soluções e Conexões de Tecnologia
-          </p>
+          <p className="text-xs text-muted-foreground">CS Connect - Gestão Financeira v1.0</p>
+          <p className="text-xs text-muted-foreground mt-1">Soluções e Conexões de Tecnologia</p>
+        </CardContent>
+      </Card>
+
+      {/* Sair */}
+      <Card className="border-none shadow-sm">
+        <CardContent className="p-4">
+          <Button variant="destructive" className="w-full" onClick={handleSignOut}>
+            <LogOut className="w-4 h-4 mr-2" />
+            Sair da Conta
+          </Button>
         </CardContent>
       </Card>
     </div>
