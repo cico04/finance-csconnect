@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Transaction, TransactionType, Category, Account, RecurrenceFrequency } from '@/types/finance';
 import { X, Repeat } from 'lucide-react';
+import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
