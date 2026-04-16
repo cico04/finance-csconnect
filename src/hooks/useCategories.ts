@@ -1,43 +1,47 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Category } from '@/types/finance';
-
-const STORAGE_KEY = 'finance_categories';
-
-const defaultCategories: Category[] = [
-  { id: '1', name: 'Vendas', createdAt: new Date().toISOString() },
-  { id: '2', name: 'Serviços', createdAt: new Date().toISOString() },
-  { id: '3', name: 'Aluguel', createdAt: new Date().toISOString() },
-  { id: '4', name: 'Fornecedores', createdAt: new Date().toISOString() },
-  { id: '5', name: 'Salários', createdAt: new Date().toISOString() },
-  { id: '6', name: 'Outros', createdAt: new Date().toISOString() },
-];
+import { supabase } from '@/integrations/supabase/client';
+import { useAuth } from '@/contexts/AuthContext';
 
 export function useCategories() {
-  const [categories, setCategories] = useState<Category[]>(() => {
-    const stored = localStorage.getItem(STORAGE_KEY);
-    return stored ? JSON.parse(stored) : defaultCategories;
-  });
+  const { user } = useAuth();
+  const [categories, setCategories] = useState<Category[]>([]);
 
-  useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(categories));
-  }, [categories]);
+  const fetchCategories = useCallback(async () => {
+    if (!user) return;
+    const { data } = await supabase
+      .from('categories')
+      .select('*')
+      .eq('user_id', user.id)
+      .order('name');
 
-  const addCategory = (name: string) => {
-    const newCat: Category = {
-      id: crypto.randomUUID(),
-      name,
-      createdAt: new Date().toISOString(),
-    };
-    setCategories(prev => [...prev, newCat]);
-  };
+    if (data) {
+      setCategories(data.map(c => ({
+        id: c.id,
+        name: c.name,
+        icon: c.icon || undefined,
+        createdAt: c.created_at,
+      })));
+    }
+  }, [user]);
 
-  const updateCategory = (id: string, name: string) => {
-    setCategories(prev => prev.map(c => c.id === id ? { ...c, name } : c));
-  };
+  useEffect(() => { fetchCategories(); }, [fetchCategories]);
 
-  const deleteCategory = (id: string) => {
-    setCategories(prev => prev.filter(c => c.id !== id));
-  };
+  const addCategory = useCallback(async (name: string) => {
+    if (!user) return;
+    await supabase.from('categories').insert({ user_id: user.id, name });
+    await fetchCategories();
+  }, [user, fetchCategories]);
+
+  const updateCategory = useCallback(async (id: string, name: string) => {
+    await supabase.from('categories').update({ name }).eq('id', id);
+    await fetchCategories();
+  }, [fetchCategories]);
+
+  const deleteCategory = useCallback(async (id: string) => {
+    await supabase.from('categories').delete().eq('id', id);
+    await fetchCategories();
+  }, [fetchCategories]);
 
   return { categories, addCategory, updateCategory, deleteCategory };
 }
